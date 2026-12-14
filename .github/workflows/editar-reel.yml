@@ -1,0 +1,47 @@
+name: Editar reel achadinhos
+on:
+  workflow_dispatch:
+    inputs:
+      clipe:
+        description: "Nome do clipe bruto no release fila-edicao"
+        required: true
+      gancho:
+        description: "Gancho na tela"
+        required: true
+      preco:
+        description: "Preço (ex.: R$ 37,99)"
+        required: true
+      data_preco:
+        description: "Data do preço (ex.: 13/12)"
+        required: true
+      palavra:
+        description: "Palavra-chave do CTA"
+        required: true
+jobs:
+  editar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar FFmpeg e fontes
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+      - name: Baixar clipe bruto e música do release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fila-edicao --pattern "${{ inputs.clipe }}" --dir .
+          gh release download fila-edicao --pattern "piano.mp3" --dir . || true
+      - name: Editar reel
+        run: |
+          MUSICA=""
+          if [ -f piano.mp3 ]; then MUSICA="--musica piano.mp3"; fi
+          python3 editar_reel.py --clipes "${{ inputs.clipe }}" --gancho "${{ inputs.gancho }}" --preco "${{ inputs.preco }}" --data-preco "${{ inputs.data_preco }}" --palavra "${{ inputs.palavra }}" $MUSICA --saida reel-pronto.mp4
+      - name: Enviar pronto como artefato (1 dia)
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-pronto
+          path: reel-pronto.mp4
+          retention-days: 1
+      - name: Apagar bruto do release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset fila-edicao "${{ inputs.clipe }}" --yes || true
